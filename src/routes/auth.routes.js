@@ -99,7 +99,7 @@ router.get('/me', authenticate, AuthController.me);
 /**
  * @swagger
  * /auth/change-password:
- *   put:
+ *   post:
  *     tags: [Auth]
  *     summary: Change own password
  *     requestBody:
@@ -120,7 +120,7 @@ router.get('/me', authenticate, AuthController.me);
  *       400:
  *         description: Current password incorrect
  */
-router.put(
+router.post(
   '/change-password',
   authenticate,
   [

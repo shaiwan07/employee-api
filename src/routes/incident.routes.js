@@ -150,7 +150,7 @@ router.post(
 /**
  * @swagger
  * /incidents/{id}/status:
- *   patch:
+ *   post:
  *     tags: [Incidents]
  *     summary: Update incident status (admin only)
  *     parameters:
@@ -172,7 +172,7 @@ router.post(
  *       200:
  *         description: Status updated
  */
-router.patch(
+router.post(
   '/:id/status',
   authenticate,
   authorize(1, 4, 7),

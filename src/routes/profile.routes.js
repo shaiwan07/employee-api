@@ -53,7 +53,7 @@ router.get('/', authenticate, ProfileController.getProfile);
 /**
  * @swagger
  * /profile:
- *   put:
+ *   post:
  *     tags: [Profile]
  *     summary: Update contact details (telephone, address, emergency contacts)
  *     requestBody:
@@ -75,7 +75,7 @@ router.get('/', authenticate, ProfileController.getProfile);
  *       200:
  *         description: Profile updated
  */
-router.put('/', authenticate, ProfileController.updateProfile);
+router.post('/', authenticate, ProfileController.updateProfile);
 
 /**
  * @swagger

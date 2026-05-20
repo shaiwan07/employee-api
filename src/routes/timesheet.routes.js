@@ -157,7 +157,7 @@ router.post(
 /**
  * @swagger
  * /timesheets/{id}/approve:
- *   patch:
+ *   post:
  *     tags: [Timesheets]
  *     summary: Approve a timesheet (admin only)
  *     parameters:
@@ -169,12 +169,12 @@ router.post(
  *       200:
  *         description: Approved
  */
-router.patch('/:id/approve', authenticate, authorize(...adminLevels), TimesheetController.approveTimesheet);
+router.post('/:id/approve', authenticate, authorize(...adminLevels), TimesheetController.approveTimesheet);
 
 /**
  * @swagger
  * /timesheets/{id}/reject:
- *   patch:
+ *   post:
  *     tags: [Timesheets]
  *     summary: Reject a timesheet (admin only)
  *     parameters:
@@ -186,6 +186,6 @@ router.patch('/:id/approve', authenticate, authorize(...adminLevels), TimesheetC
  *       200:
  *         description: Rejected
  */
-router.patch('/:id/reject', authenticate, authorize(...adminLevels), TimesheetController.rejectTimesheet);
+router.post('/:id/reject', authenticate, authorize(...adminLevels), TimesheetController.rejectTimesheet);
 
 module.exports = router;
