@@ -65,11 +65,8 @@ const getProfile = async (userId) => {
  * @returns {Promise<{success: boolean, message: string}>}
  */
 const updateProfile = async (userId, data) => {
-  const user = await UserModel.findById(userId);
-  if (!user) return { success: false, message: 'User not found.' };
-
-  const updated = await ProfileModel.updateByEmployeeId(user.ltrafficid, data);
-  if (!updated) return { success: false, message: 'No updatable fields or record not found.' };
+  const updated = await ProfileModel.updateByUserId(userId, data);
+  if (!updated) return { success: false, message: 'No updatable fields or HR record not found for this user.' };
 
   return { success: true, message: 'Profile updated.' };
 };
@@ -86,7 +83,10 @@ const updatePhoto = async (userId, photoPath) => {
   const user = await UserModel.findById(userId);
   if (!user) return { success: false, message: 'User not found.' };
 
-  await ProfileModel.updatePhoto(user.ltrafficid, photoPath);
+  const hr = await ProfileModel.findByUserId(userId);
+  if (!hr) return { success: false, message: 'HR record not found.' };
+
+  await ProfileModel.updatePhoto(hr.employeeid, photoPath);
   return { success: true, message: 'Photo updated.', photo_url: fullUrl(photoPath) };
 };
 

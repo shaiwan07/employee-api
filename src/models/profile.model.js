@@ -45,12 +45,14 @@ const findByUserId = async (userId) => {
  * Updates allowed personal contact fields on an HR record.
  * Employees may only update their own personal contact details —
  * employment fields (jobtitle, salary, etc.) are admin-only.
+ * Uses a JOIN with login_users to find the HR record by user_id,
+ * so it works even when ltrafficid is known only through the login table.
  *
- * @param {string} employeeid
+ * @param {number} userId - login_users.user_id from the JWT payload.
  * @param {object} data - Partial update payload (only allowed fields are applied).
  * @returns {Promise<boolean>} True if at least one field was updated.
  */
-const updateByEmployeeId = async (employeeid, data) => {
+const updateByUserId = async (userId, data) => {
   const allowed = [
     'telephone', 'email', 'address', 'contactname1', 'contacttelephone1', 'relation1',
     'contactname2', 'contacttelephone2', 'relation2', 'ltrafficphone', 'ltrafficemail',
@@ -58,12 +60,13 @@ const updateByEmployeeId = async (employeeid, data) => {
   const fields = Object.keys(data).filter(k => allowed.includes(k));
   if (!fields.length) return false;
 
-  const setClause = fields.map(f => `${f} = ?`).join(', ');
+  const setClause = fields.map(f => `hr.${f} = ?`).join(', ');
   const values = fields.map(f => data[f]);
-  values.push(employeeid);
+  values.push(userId);
 
   const [result] = await db.query(
-    `UPDATE hr SET ${setClause} WHERE employeeid = ?`,
+    `UPDATE hr JOIN login_users lu ON lu.ltrafficid = hr.employeeid
+     SET ${setClause} WHERE lu.user_id = ?`,
     values
   );
   return result.affectedRows > 0;
@@ -84,4 +87,4 @@ const updatePhoto = async (employeeid, photoPath) => {
   return result.affectedRows > 0;
 };
 
-module.exports = { findByEmployeeId, findByUserId, updateByEmployeeId, updatePhoto };
+module.exports = { findByEmployeeId, findByUserId, updateByUserId, updatePhoto };
