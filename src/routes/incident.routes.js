@@ -11,10 +11,12 @@ const validate = require('../middlewares/validate.middleware');
 // DB stores the full relative path: admin/hsupload/filename.jpg
 // We save to the same directory so web-uploaded and mobile-uploaded images are identical.
 const incidentDir = path.join(process.env.UPLOADS_ROOT || path.join(__dirname, '..', '..', 'dev-files'), 'admin', 'hsupload');
-try { fs.mkdirSync(incidentDir, { recursive: true }); } catch (_) { /* directory may already exist or be managed by the server */ }
 
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, incidentDir),
+  destination: (req, file, cb) => {
+    fs.mkdirSync(incidentDir, { recursive: true });
+    cb(null, incidentDir);
+  },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname);
     cb(null, `incident_${req.user.id}_${Date.now()}${ext}`);

@@ -81,7 +81,7 @@ const create = async (data) => {
     involved = null, anyoneinjured = 'No', whowasinjured = null, injuryreport = null,
     reportit = null, advise = null, laterdate = null, companydetails = null,
     witness = 'No', witnessname = null, witnessaddress = null, witnesscontact = null,
-    otherwitness = null, notes = null, status = null, image = null, confirmed = 0,
+    otherwitness = null, notes = null, status = null, image = null,
   } = data;
 
   const [result] = await db.query(
@@ -90,14 +90,14 @@ const create = async (data) => {
        involved, anyoneinjured, whowasinjured, injuryreport,
        reportit, advise, laterdate, companydetails,
        witness, witnessname, witnessaddress, witnesscontact, otherwitness,
-       notes, status, image, confirmed)
-     VALUES (?,NOW(),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       notes, status, image)
+     VALUES (?,NOW(),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [
       operativesname, type, location, reportedby, report,
       involved, anyoneinjured, whowasinjured, injuryreport,
       reportit, advise, laterdate, companydetails,
       witness, witnessname, witnessaddress, witnesscontact, otherwitness,
-      notes, status, image, confirmed ? 1 : 0,
+      notes, status, image,
     ]
   );
   return result.insertId;
