@@ -1,33 +1,40 @@
-/**
- * @fileoverview Request validation middleware for the LTraffic Employee API.
- * Collects validation errors produced by express-validator chain rules
- * defined on routes and returns a unified 422 error response.
- *
- * @module middlewares/validate.middleware
- */
+'use strict';
 
+const { ZodError } = require('zod');
 const { validationResult } = require('express-validator');
+const ApiError = require('../common/apiError');
 
 /**
- * Middleware: checks the express-validator result for the current request.
- * If any validation rule failed, responds with 422 Unprocessable Entity
- * and a list of field-level error messages.
- * If validation passed, calls next() to continue to the controller.
+ * Two validation styles are supported so modules can pick the right tool:
  *
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
+ * 1) Zod (preferred for structured DTOs):
+ *      router.post('/x', validate({ body: BodySchema, query: QuerySchema, params: ParamsSchema }), handler)
+ *    The parsed/coerced values replace req.body/query/params so downstream code sees clean data.
+ *
+ * 2) express-validator (kept for parity with the legacy codebase):
+ *      router.post('/x', [check('foo').isString()], validateExpressResult, handler)
  */
-const validate = (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(422).json({
-      success: false,
-      message: 'Validation failed.',
-      errors: errors.array().map(e => ({ field: e.path, message: e.msg })),
-    });
-  }
-  next();
-};
 
-module.exports = validate;
+function validate(schemas = {}) {
+  return (req, _res, next) => {
+    try {
+      if (schemas.body) req.body = schemas.body.parse(req.body);
+      if (schemas.query) req.query = schemas.query.parse(req.query);
+      if (schemas.params) req.params = schemas.params.parse(req.params);
+      return next();
+    } catch (err) {
+      if (err instanceof ZodError) {
+        return next(ApiError.validation('Request validation failed', err.flatten()));
+      }
+      return next(err);
+    }
+  };
+}
+
+function validateExpressResult(req, _res, next) {
+  const result = validationResult(req);
+  if (result.isEmpty()) return next();
+  return next(ApiError.validation('Request validation failed', result.array()));
+}
+
+module.exports = { validate, validateExpressResult };

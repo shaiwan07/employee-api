@@ -1,58 +1,76 @@
-/**
- * @fileoverview Global error handling middleware for the LTraffic Employee API.
- *
- * notFound    — generates a 404 JSON response for unmatched routes.
- * errorHandler — catches all errors passed via next(err) and returns a
- *               consistent JSON error shape. Includes the stack trace in
- *               development for easier debugging.
- *
- * @module middlewares/error.middleware
- */
+'use strict';
 
 const logger = require('../config/logger');
+const env = require('../config/env');
+const ApiError = require('../common/apiError');
+const ERROR_CODES = require('../constants/errorCodes');
 
-/**
- * 404 handler — placed after all routes to catch unmatched requests.
- *
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- */
-const notFound = (req, res) => {
-  res.status(404).json({
-    success: false,
-    message: `Route not found: ${req.method} ${req.originalUrl}`,
-  });
-};
+// Map common third-party error shapes to ApiError for uniform responses.
+function normalise(err) {
+  if (err instanceof ApiError) return err;
 
-/**
- * Central error handler — must be registered last with four parameters
- * so Express recognises it as an error-handling middleware.
- *
- * Special case: mysql2 throws AggregateError when it cannot reach the
- * database (e.g. all pool connections fail). We surface this as 503
- * instead of a generic 500 so clients can distinguish DB unavailability.
- *
- * @param {Error} err
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
-const errorHandler = (err, req, res, next) => {
-  // AggregateError is thrown by mysql2 when the connection pool cannot reach the DB
-  if (err instanceof AggregateError || err.constructor?.name === 'AggregateError') {
-    logger.error('Database connection failed (AggregateError)', { url: req.originalUrl });
-    return res.status(503).json({ success: false, message: 'Database connection failed. Please try again later.' });
+  if (err && err.name === 'MulterError') {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return new ApiError(413, ERROR_CODES.UPLOAD_TOO_LARGE, 'Uploaded file exceeds maximum size');
+    }
+    return new ApiError(400, ERROR_CODES.BAD_REQUEST, `Upload error: ${err.message}`);
   }
 
-  logger.error(err.message, { url: req.originalUrl, stack: err.stack });
+  if (err && err.type === 'entity.too.large') {
+    return new ApiError(413, ERROR_CODES.PAYLOAD_TOO_LARGE, 'Request payload too large');
+  }
 
-  const statusCode = err.statusCode || 500;
-  res.status(statusCode).json({
+  if (err && err.type === 'entity.parse.failed') {
+    return new ApiError(400, ERROR_CODES.BAD_REQUEST, 'Malformed JSON body');
+  }
+
+  if (err && err.code === 'ECONNREFUSED') {
+    return new ApiError(503, ERROR_CODES.DB_UNAVAILABLE, 'Database unavailable');
+  }
+
+  // SEC-07 — never leak internal error messages to clients. The full error is still
+  // captured in the log (requestId links log <-> response). Non-ApiError throws produce
+  // a generic message to callers, regardless of env.
+  return new ApiError(500, ERROR_CODES.INTERNAL_ERROR, 'Internal server error');
+}
+
+// Express requires the 4-arg signature to recognise this as an error handler.
+// eslint-disable-next-line no-unused-vars
+function errorMiddleware(err, req, res, _next) {
+  const api = normalise(err);
+  const isServerError = api.status >= 500;
+
+  const logPayload = {
+    requestId: req.requestId,
+    method: req.method,
+    path: req.originalUrl,
+    status: api.status,
+    code: api.code,
+    userId: req.user?.id,
+  };
+
+  if (isServerError) {
+    logger.error(api.message, { ...logPayload, stack: err?.stack });
+  } else {
+    logger.warn(api.message, logPayload);
+  }
+
+  const body = {
     success: false,
-    message: err.message || 'Internal server error.',
-    // Only expose stack traces in development — never in production
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
-  });
-};
+    error: {
+      code: api.code,
+      message: api.message,
+      details: api.details,
+      requestId: req.requestId,
+    },
+  };
 
-module.exports = { notFound, errorHandler };
+  // Do not leak stack traces to clients in production.
+  if (env.NODE_ENV !== 'production' && isServerError && err?.stack) {
+    body.error.stack = err.stack.split('\n');
+  }
+
+  res.status(api.status).json(body);
+}
+
+module.exports = errorMiddleware;

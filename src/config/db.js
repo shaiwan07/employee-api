@@ -1,41 +1,44 @@
-/**
- * @fileoverview MySQL connection pool for the LTraffic Employee API.
- * Uses mysql2/promise for async/await support.
- * Connection settings are loaded from environment variables.
- *
- * @module config/db
- */
+'use strict';
 
 const mysql = require('mysql2/promise');
+const env = require('./env');
 const logger = require('./logger');
 
-/**
- * Shared connection pool — reused across all requests.
- * waitForConnections: queues requests when all connections are busy.
- * connectionLimit: max 10 simultaneous MySQL connections.
- * timezone: UTC to avoid date/time offset issues between Node.js and MySQL.
- */
 const pool = mysql.createPool({
-  host: process.env.DB_HOST || 'localhost',
-  port: process.env.DB_PORT || 3306,
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASS || '',
-  database: process.env.DB_NAME || 'lt_employee',
+  host: env.DB_HOST,
+  port: env.DB_PORT,
+  user: env.DB_USER,
+  password: env.DB_PASSWORD,
+  database: env.DB_NAME,
   waitForConnections: true,
-  connectionLimit: 10,
+  connectionLimit: env.DB_POOL_MAX,
+  connectTimeout: env.DB_CONNECT_TIMEOUT_MS,
   queueLimit: 0,
-  timezone: '+00:00',
-  charset: 'utf8mb4',
+  dateStrings: true,
+  charset: 'utf8mb4_general_ci',
+  timezone: 'Z',
+  supportBigNumbers: true,
+  bigNumberStrings: false,
+  namedPlaceholders: true,
 });
 
-// Verify the connection on startup — logs success or failure without crashing the process
-pool.getConnection()
-  .then(conn => {
-    logger.info('MySQL connected', { database: process.env.DB_NAME, host: process.env.DB_HOST });
-    conn.release();
-  })
-  .catch(err => {
-    logger.error('MySQL connection failed', { message: err.message });
-  });
+pool.on('connection', () => {
+  logger.debug('[db] new pool connection established');
+});
 
-module.exports = pool;
+async function ping() {
+  const conn = await pool.getConnection();
+  try {
+    await conn.query('SELECT 1');
+    return true;
+  } finally {
+    conn.release();
+  }
+}
+
+async function shutdown() {
+  logger.info('[db] closing pool');
+  await pool.end();
+}
+
+module.exports = { pool, ping, shutdown };

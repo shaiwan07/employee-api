@@ -1,70 +1,47 @@
-/**
- * @fileoverview Authentication and authorisation middleware for the LTraffic Employee API.
- *
- * authenticate — verifies the JWT Bearer token and populates req.user.
- * authorize    — restricts a route to specific user level IDs.
- * adminOnly    — shortcut for levels 1, 4, and 7 (admin read/write access).
- *
- * Employee user levels (stored as PHP-serialised integers in login_users.user_level):
- *   1 = Admin
- *   2 = Employee (standard operative)
- *   4 = Admin1
- *   7 = Admin2
- *
- * @module middlewares/auth.middleware
- */
+'use strict';
 
 const jwt = require('jsonwebtoken');
+const env = require('../config/env');
+const ApiError = require('../common/apiError');
+const ERROR_CODES = require('../constants/errorCodes');
+const { userTypeFor } = require('../constants/roles');
 
-/**
- * Middleware: validates the Authorization Bearer token.
- * - Rejects requests with no token (401).
- * - Populates req.user with the decoded JWT payload on success.
- *
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
-const authenticate = (req, res, next) => {
-  const authHeader = req.headers.authorization;
+function extractToken(req) {
+  // SEC-02 — Bearer header ONLY. Query-string tokens leak into web-server access logs and Referer.
+  const header = req.headers.authorization || '';
+  if (header.startsWith('Bearer ')) return header.slice(7).trim();
+  return null;
+}
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ success: false, message: 'Access denied. No token provided.' });
-  }
+function authenticate(req, res, next) {
+  const token = extractToken(req);
+  if (!token) return next(ApiError.unauthorized('Missing bearer token'));
 
-  const token = authHeader.split(' ')[1];
-
+  let payload;
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
-    next();
+    // SEC-03 — pin algorithm + issuer to guard against algorithm-confusion attacks.
+    payload = jwt.verify(token, env.JWT_SECRET, {
+      algorithms: ['HS256'],
+      issuer: 'ltraffic-api',
+    });
   } catch (err) {
-    // Provide a specific message for expired tokens so the client can prompt re-login
-    const message = err.name === 'TokenExpiredError' ? 'Token expired.' : 'Invalid token.';
-    return res.status(401).json({ success: false, message });
+    const code = err && err.name === 'TokenExpiredError'
+      ? ERROR_CODES.AUTH_TOKEN_EXPIRED
+      : ERROR_CODES.AUTH_TOKEN_INVALID;
+    return next(ApiError.unauthorized('Invalid or expired token', code));
   }
-};
 
-/**
- * Middleware factory: restricts a route to users with specific level IDs.
- * Must be used after authenticate (relies on req.user being set).
- *
- * @param {...number} levels - Permitted user level IDs.
- * @returns {import('express').RequestHandler}
- */
-const authorize = (...levels) => {
-  return (req, res, next) => {
-    if (!levels.includes(req.user.level)) {
-      return res.status(403).json({
-        success: false,
-        message: 'Access denied. Insufficient permissions.',
-      });
-    }
-    next();
+  const userType = payload.userType || userTypeFor(payload.level);
+  if (!userType) return next(ApiError.forbidden('Unknown level', ERROR_CODES.AUTH_LEVEL_UNKNOWN));
+
+  req.user = {
+    id: Number(payload.sub),
+    ltrafficid: payload.ltrafficid || null,
+    level: Number(payload.level),
+    userType,
+    name: payload.name || null,
   };
-};
+  return next();
+}
 
-/** Restricts to admin-level users only (Admin, Admin1, Admin2). */
-const adminOnly = authorize(1, 4, 7);
-
-module.exports = { authenticate, authorize, adminOnly };
+module.exports = { authenticate };
